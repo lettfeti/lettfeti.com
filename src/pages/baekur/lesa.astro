@@ -1,0 +1,461 @@
+---
+// Story-book reader for the private bookshelf. Like /baekur the page is generic: the stories, titles and pictures
+// come from /api/baekur { bok } after sign-in (session cookie), and never live in this repo.
+//   /baekur/lesa#<bok>           the book: cover, "Halda áfram", every story
+//   /baekur/lesa#<bok>/<saga>    one story; resumes at the bookmark if it is the bookmarked one
+//   /baekur/lesa#<bok>/afram     straight to the bookmark (or the next story, if the last one was finished)
+// Bookmarks: saved on this device at once and on the server (per e-mail) every few seconds and when the page is hidden.
+---
+<!doctype html>
+<html lang="is">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#0d1330" />
+    <title>Bókahillan</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,900;1,9..144,500&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Nunito:wght@600;800&display=swap" rel="stylesheet" />
+    <style is:global>
+      /* Night reading: the shelf's sky, dimmed, with warm paper-coloured type. Bedtime, so nothing bright. */
+      :root {
+        --sky1: #0d1330; --sky2: #1b1740; --ink: #f6eedd; --muted: #b9b2d6; --faint: rgba(255, 255, 255, .09);
+        --gold: #ffcf4a; --gold2: #ff9f2e; --fs: 20px; --bar: 56px;
+        --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
+      }
+      :root[data-letur="s"] { --fs: 18px; }
+      :root[data-letur="l"] { --fs: 23px; }
+      * { box-sizing: border-box; min-width: 0; }
+      html { background: var(--sky1); scroll-padding-top: calc(var(--bar) + 16px); }
+      body { margin: 0; min-height: 100vh; color: var(--ink); overflow-x: clip;
+             font: 600 16px/1.5 'Nunito', system-ui, sans-serif;
+             background: radial-gradient(900px 500px at 50% -8%, rgba(255, 190, 90, .10), transparent 60%),
+                         linear-gradient(175deg, var(--sky1) 0%, var(--sky2) 100%) fixed; }
+      a { color: inherit; }
+      [hidden] { display: none !important; }
+
+      .bar { position: sticky; top: 0; z-index: 5; height: calc(var(--bar) + env(safe-area-inset-top, 0px));
+             padding: env(safe-area-inset-top, 0px) max(8px, var(--safe-r)) 0 max(8px, var(--safe-l));
+             display: flex; align-items: center; gap: 4px;
+             background: rgba(13, 19, 48, .82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+             border-bottom: 1px solid var(--faint); }
+      .bar .t { flex: 1; text-align: center; font-weight: 800; font-size: .95rem; color: var(--muted);
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+      .ib { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 999px; flex: none;
+            background: none; color: var(--ink); font: 800 1rem 'Nunito', sans-serif; cursor: pointer; text-decoration: none; }
+      .ib:hover { background: var(--faint); }
+      .ib:focus-visible, .btn:focus-visible, .row:focus-visible, .card:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+      .ib svg { width: 22px; height: 22px; }
+      .prog { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; }
+      .prog i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold2), var(--gold)); }
+
+      .wrap { max-width: 680px; margin: 0 auto; padding: 0 max(20px, var(--safe-r)) 80px max(20px, var(--safe-l)); }
+      .loading, .villa { text-align: center; color: var(--muted); padding: 30vh 20px 0; }
+      .villa a { color: var(--gold); font-weight: 800; }
+
+      /* Book home */
+      .hero { position: relative; margin: 0 calc(-1 * max(20px, var(--safe-l))); height: clamp(300px, 58vh, 520px); overflow: hidden; }
+      .hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .hero .txt { position: absolute; inset: auto 0 0 0; padding: 120px 24px 26px; text-align: center;
+                   background: linear-gradient(180deg, rgba(13, 19, 48, 0), rgba(13, 19, 48, .8) 55%, var(--sky1)); }
+      h1 { font-family: 'Fraunces', Georgia, serif; font-weight: 900; font-size: clamp(2.3rem, 9vw, 3.4rem); line-height: 1.02;
+           margin: 0 0 6px; letter-spacing: -.01em; text-wrap: balance;
+           background: linear-gradient(180deg, #fff6d8, var(--gold) 60%, var(--gold2)); -webkit-background-clip: text;
+           background-clip: text; color: transparent; }
+      .undir { font: italic 500 1.15rem/1.3 'Fraunces', Georgia, serif; color: var(--muted); margin: 0; }
+
+      .card { display: flex; gap: 14px; align-items: center; margin: 18px 0 34px; padding: 12px; border-radius: 18px; text-decoration: none;
+              background: rgba(255, 207, 74, .08); border: 1px solid rgba(255, 207, 74, .38);
+              box-shadow: 0 14px 34px rgba(0, 0, 0, .35); }
+      .card img, .card .ph { width: 108px; height: 76px; border-radius: 12px; object-fit: cover; flex: none; }
+      .card .k { font-size: .82rem; color: var(--gold); font-weight: 800; }
+      .card .n { font: 600 1.2rem/1.2 'Fraunces', Georgia, serif; margin: 2px 0 0; text-wrap: balance; }
+      .card .u { font-size: .85rem; color: var(--muted); }
+      .card .go { margin-left: auto; flex: none; width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center;
+                  color: #2a1600; background: linear-gradient(180deg, #ffe07a, var(--gold) 55%, var(--gold2)); }
+      .card .go svg { width: 20px; height: 20px; }
+
+      h2 { font: 600 1.35rem/1.2 'Fraunces', Georgia, serif; margin: 0 0 8px; color: var(--ink); }
+      .list { list-style: none; margin: 0; padding: 0; }
+      .row { display: flex; gap: 14px; align-items: center; padding: 10px 6px; min-height: 76px; border-bottom: 1px solid var(--faint);
+             text-decoration: none; border-radius: 10px; }
+      .row:hover { background: rgba(255, 255, 255, .04); }
+      .row img, .row .ph { width: 76px; height: 54px; border-radius: 9px; object-fit: cover; flex: none; }
+      .ph { background: radial-gradient(circle at 70% 30%, #fff6c8 0 6%, transparent 7%), linear-gradient(160deg, #2a2f63, #3b2457); }
+      .row .nr { width: 1.6em; text-align: right; color: var(--muted); font-size: .9rem; flex: none; }
+      .row .n { font: 600 1.06rem/1.25 'Fraunces', Georgia, serif; }
+      .row .u { font-size: .86rem; color: var(--muted); line-height: 1.3; }
+      .row .tags { margin-left: auto; flex: none; display: flex; gap: 6px; align-items: center; }
+      .chip { font-size: .75rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+      .chip.lesin { color: #cfe9c8; background: rgba(140, 200, 130, .14); }
+      .chip.her { color: #2a1600; background: var(--gold); }
+      .heim { display: inline-flex; margin-top: 28px; color: var(--muted); font-weight: 800; text-decoration: none; padding: 10px 0; }
+
+      /* A story */
+      .saga { padding-top: 34px; }
+      .saga h1 { font-size: clamp(2rem, 7.5vw, 2.8rem); margin-bottom: 26px; }
+      .saga .undir { margin: -18px 0 28px; }
+      .saga .p { font: 400 var(--fs)/1.68 'Literata', Georgia, serif; margin: 0 0 .85em; text-wrap: pretty; hyphens: manual; }
+      .saga .h { font: 900 calc(var(--fs) * 1.55)/1.15 'Fraunces', Georgia, serif; text-align: center; margin: .7em 0 .8em;
+                 letter-spacing: .02em; color: var(--gold); text-shadow: 0 0 24px rgba(255, 190, 70, .35); }
+      .saga figure { margin: 1.5em 0 1.7em; }
+      .saga figure img { display: block; width: 100%; height: auto; border-radius: 16px; background: #1e2350;
+                         box-shadow: 0 22px 50px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 207, 74, .16); }
+      .merkt { position: relative; }
+      .borði { position: absolute; left: -18px; top: -2px; width: 12px; height: 30px; background: var(--gold);
+               clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); animation: fade 6s ease forwards; }
+      .borði-texti { position: absolute; top: -28px; left: 0; font: 800 .78rem 'Nunito', sans-serif; color: var(--gold);
+                     animation: fade 6s ease forwards; }
+      @keyframes fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+      .endir { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 46px 0 20px; color: var(--muted);
+               font: italic 500 1.35rem 'Fraunces', Georgia, serif; }
+      .endir svg { width: 40px; height: 40px; color: var(--gold); filter: drop-shadow(0 0 14px rgba(255, 207, 74, .5)); }
+      .saga .card { margin-top: 30px; }
+      .tilbaka { display: block; text-align: center; color: var(--muted); font-weight: 800; padding: 14px; text-decoration: none; }
+
+      @media (max-width: 480px) {
+        .card { gap: 12px; padding: 10px; }
+        .card img, .card .ph { width: 84px; height: 62px; }
+        .card .go { width: 38px; height: 38px; }
+      }
+      @media (min-width: 720px) {
+        .hero { margin: 24px 0 0; border-radius: 22px; }
+        .borði { left: -26px; }
+      }
+      @media (prefers-reduced-motion: reduce) { .borði, .borði-texti { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <header class="bar" id="bar">
+      <a class="ib" id="aftur" href="/baekur" aria-label="Til baka">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      </a>
+      <div class="t" id="bartitill"></div>
+      <button class="ib" id="aa" type="button" aria-label="Breyta leturstærð">Aa</button>
+      <div class="prog" id="progwrap" hidden><i id="prog"></i></div>
+    </header>
+    <main class="wrap" id="app"><p class="loading">Augnablik…</p></main>
+
+    <script is:inline>
+    {
+      const app = document.getElementById('app');
+      const bartitill = document.getElementById('bartitill');
+      const aftur = document.getElementById('aftur');
+      const prog = document.getElementById('prog');
+      const progwrap = document.getElementById('progwrap');
+      const MAN = ['jan.', 'feb.', 'mars', 'apr.', 'maí', 'júní', 'júlí', 'ág.', 'sept.', 'okt.', 'nóv.', 'des.'];
+      const MOON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z"/></svg>';
+      const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
+
+      let key = null, book = null, loadedAt = 0, merki = null, view = null;
+
+      const store = {
+        get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+        set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+      };
+      function el(tag, cls, text) {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text != null) e.textContent = text;
+        return e;
+      }
+      function img(src, w, h, lazy) {
+        const i = el('img'); i.alt = ''; i.decoding = 'async';
+        if (w && h) { i.width = w; i.height = h; }
+        if (lazy) i.loading = 'lazy';
+        i.src = src;
+        i.onerror = () => { if (Date.now() - loadedAt > 60e3) refresh(); };
+        return i;
+      }
+      function firstPic(s) { return s.efni.find((e) => e[0] === 'm'); }
+      function thumb(s) {
+        const m = firstPic(s);
+        if (!m) return el('div', 'ph');
+        const i = img(m[1], m[2], m[3], true);
+        i.dataset.k = book.sogur.indexOf(s) + ':' + s.efni.indexOf(m);
+        return i;
+      }
+      function when(t) {
+        const d = new Date(t), now = new Date();
+        const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+        const diff = Math.round((day(now) - day(d)) / 864e5);
+        const evening = d.getHours() >= 17;
+        if (diff <= 0) return evening ? 'í kvöld' : 'fyrr í dag';
+        if (diff === 1) return evening ? 'í gærkvöldi' : 'í gær';
+        if (diff < 7) return 'fyrir ' + diff + ' dögum';
+        return d.getDate() + '. ' + MAN[d.getMonth()];
+      }
+
+      // ---- Text size -------------------------------------------------------------------------------------------
+      const SIZES = ['m', 'l', 's'];
+      let letur = store.get('lesari-letur') || 'm';
+      document.documentElement.dataset.letur = letur;
+      document.getElementById('aa').onclick = () => {
+        const keep = view && view.type === 'saga' ? current() : null;
+        letur = SIZES[(SIZES.indexOf(letur) + 1) % SIZES.length];
+        document.documentElement.dataset.letur = letur;
+        store.set('lesari-letur', letur);
+        if (keep != null) scrollToItem(keep, false);
+      };
+
+      // ---- Server ----------------------------------------------------------------------------------------------
+      function api(body, keepalive) {
+        return fetch('/api/baekur', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify(body), keepalive: !!keepalive });
+      }
+      function signIn() {
+        try { sessionStorage.setItem('baekur-aftur', location.hash); } catch (e) {}
+        location.href = '/baekur';
+      }
+      async function load(k) {
+        const r = await api({ bok: k });
+        if (r.status === 401 || r.status === 403) { signIn(); return false; }
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'Gat ekki opnað bókina.');
+        key = k; book = j.bok; loadedAt = Date.now();
+        merki = merge(j.merki, store.get('lesari-merki-' + k));
+        return true;
+      }
+      // Signed picture links last two hours; a book left open overnight gets fresh ones.
+      let refreshing = null;
+      function refresh() {
+        if (refreshing || !key) return refreshing;
+        refreshing = load(key).then(() => {
+          const map = new Map();
+          book.sogur.forEach((s, si) => s.efni.forEach((e, ei) => { if (e[0] === 'm') map.set(si + ':' + ei, e[1]); }));
+          document.querySelectorAll('img[data-k]').forEach((i) => {
+            const src = i.dataset.k === 'kapa' ? book.kapa[0] : map.get(i.dataset.k);
+            if (src) i.src = src;
+          });
+        }).catch(() => {}).finally(() => { refreshing = null; });
+        return refreshing;
+      }
+
+      // ---- Bookmark ----------------------------------------------------------------------------------------------
+      function merge(a, b) {
+        if (!a) return b || null;
+        if (!b) return a;
+        const n = (b.t || 0) > (a.t || 0) ? b : a;
+        return { saga: n.saga, p: n.p || 0, t: n.t, buin: !!n.buin,
+                 lesid: Array.from(new Set([].concat(a.lesid || [], b.lesid || []))) };
+      }
+      let pending = null, timer = null;
+      function remember(m, now) {
+        merki = m;
+        store.set('lesari-merki-' + key, m);
+        pending = Object.assign({ bok: key }, m);
+        clearTimeout(timer);
+        if (now) flush(); else timer = setTimeout(flush, 8000);
+      }
+      function flush() {
+        if (!pending) return;
+        const body = { merki: pending };
+        pending = null; clearTimeout(timer);
+        api(body, true).catch(() => {});
+      }
+      addEventListener('pagehide', flush);
+
+      // ---- Views -------------------------------------------------------------------------------------------------
+      function storyIndex(id) { return book.sogur.findIndex((s) => s.id === id); }
+
+      function continueCard(label, s, href, sub) {
+        const a = el('a', 'card'); a.href = href;
+        a.append(thumb(s));
+        const t = el('div');
+        t.append(el('div', 'k', label), el('div', 'n', s.titill));
+        if (sub || s.undir) t.append(el('div', 'u', sub || s.undir));
+        const go = el('span', 'go'); go.innerHTML = ARROW;
+        a.append(t, go);
+        return a;
+      }
+
+      function showHome() {
+        view = { type: 'heim' };
+        releaseWake();
+        progwrap.hidden = true;
+        bartitill.textContent = book.titill;
+        aftur.href = '/baekur'; aftur.setAttribute('aria-label', 'Bókahillan');
+        const frag = document.createDocumentFragment();
+        const hero = el('div', 'hero');
+        const hi = img(book.kapa[0], book.kapa[1], book.kapa[2]); hi.dataset.k = 'kapa';
+        const txt = el('div', 'txt');
+        txt.append(el('h1', '', book.titill), el('p', 'undir', book.undir));
+        hero.append(hi, txt);
+        frag.append(hero);
+
+        const lesid = new Set((merki && merki.lesid) || []);
+        const mi = merki ? storyIndex(merki.saga) : -1;
+        if (mi >= 0) {
+          if (merki.buin && mi + 1 < book.sogur.length) {
+            frag.append(continueCard('Næsta saga', book.sogur[mi + 1], '#' + key + '/' + book.sogur[mi + 1].id));
+          } else if (!merki.buin) {
+            frag.append(continueCard('Halda áfram', book.sogur[mi], '#' + key + '/' + merki.saga, 'Síðast ' + when(merki.t)));
+          }
+        } else if (book.sogur.length) {
+          frag.append(continueCard('Byrja að lesa', book.sogur[0], '#' + key + '/' + book.sogur[0].id));
+        }
+
+        frag.append(el('h2', '', 'Sögurnar'));
+        const ol = el('ol', 'list');
+        book.sogur.forEach((s, i) => {
+          const li = el('li');
+          const a = el('a', 'row'); a.href = '#' + key + '/' + s.id;
+          const t = el('div');
+          t.append(el('div', 'n', s.titill));
+          if (s.undir) t.append(el('div', 'u', s.undir));
+          const tags = el('div', 'tags');
+          if (i === mi && !merki.buin) tags.append(el('span', 'chip her', 'Hér'));
+          else if (lesid.has(s.id)) tags.append(el('span', 'chip lesin', 'Lesin'));
+          a.append(el('span', 'nr', String(i + 1)), thumb(s), t, tags);
+          li.append(a); ol.append(li);
+        });
+        frag.append(ol);
+        const heim = el('a', 'heim', '← Bókahillan'); heim.href = '/baekur';
+        frag.append(heim);
+        app.replaceChildren(frag);
+        scrollTo(0, 0);
+      }
+
+      function showStory(si) {
+        const s = book.sogur[si];
+        view = { type: 'saga', si, tracking: false };
+        bartitill.textContent = s.titill;
+        aftur.href = '#' + key; aftur.setAttribute('aria-label', 'Allar sögurnar');
+        progwrap.hidden = false; prog.style.width = '0';
+        const art = el('article', 'saga');
+        art.append(el('h1', '', s.titill));
+        if (s.undir) art.append(el('p', 'undir', s.undir));
+        s.efni.forEach((e, i) => {
+          let n;
+          if (e[0] === 'm') {
+            n = el('figure');
+            const im = img(e[1], e[2], e[3], i > 2); im.dataset.k = si + ':' + i;
+            n.append(im);
+          } else {
+            n = el('p', e[0] === 'h' ? 'h' : 'p', e[1]);
+          }
+          n.dataset.i = i;
+          art.append(n);
+        });
+        const endir = el('div', 'endir'); endir.id = 'endir';
+        endir.innerHTML = MOON; endir.append(el('span', '', 'Góða nótt.'));
+        art.append(endir);
+        if (si + 1 < book.sogur.length) {
+          const nx = book.sogur[si + 1];
+          art.append(continueCard('Næsta saga', nx, '#' + key + '/' + nx.id));
+        }
+        const back = el('a', 'tilbaka', 'Allar sögurnar'); back.href = '#' + key;
+        art.append(back);
+        app.replaceChildren(art);
+
+        // No bookmarking until the page is where it should be (the old view's scroll would otherwise count).
+        quietUntil = Infinity; scrollTo(0, 0);
+        const resume = merki && merki.saga === s.id && !merki.buin && merki.p > 0 ? merki.p : 0;
+        (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
+          if (resume) scrollToItem(resume, true); else quietScroll(0);
+        });
+        watchEnd(endir);
+        requestWake();
+      }
+
+      // ---- Scroll position -------------------------------------------------------------------------------------------
+      let quietUntil = 0;
+      function quietScroll(y) { quietUntil = Date.now() + 400; scrollTo(0, y); }
+      function scrollToItem(i, ribbon) {
+        const n = app.querySelector('[data-i="' + i + '"]');
+        if (!n) return;
+        const bar = document.getElementById('bar').getBoundingClientRect().height;
+        quietScroll(n.getBoundingClientRect().top + scrollY - bar - (ribbon ? 46 : 20));
+        if (ribbon) {
+          n.classList.add('merkt');
+          const b = el('span', 'borði'), t = el('span', 'borði-texti', 'Hér var hætt síðast');
+          n.append(b, t);
+          setTimeout(() => { b.remove(); t.remove(); n.classList.remove('merkt'); }, 6500);
+        }
+      }
+      function current() {
+        const bar = document.getElementById('bar').getBoundingClientRect().height;
+        const items = app.querySelectorAll('[data-i]');
+        for (const n of items) if (n.getBoundingClientRect().bottom > bar + 80) return Number(n.dataset.i);
+        return 0;
+      }
+      let ticking = false, endSeen = false;
+      addEventListener('scroll', () => {
+        if (!view || view.type !== 'saga' || ticking) return;
+        ticking = true;
+        requestAnimationFrame(() => {
+          ticking = false;
+          const max = document.documentElement.scrollHeight - innerHeight;
+          prog.style.width = (max > 0 ? Math.min(100, scrollY / max * 100) : 100) + '%';
+          if (Date.now() < quietUntil) return;
+          save(false);
+        });
+      }, { passive: true });
+      // Only a person reading moves the bookmark: the browser settling the page by itself doesn't count.
+      ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach((ev) => addEventListener(ev, () => {
+        if (view && view.type === 'saga') view.tracking = true;
+      }, { passive: true }));
+      function save(now) {
+        if (!view || view.type !== 'saga' || !view.tracking) return;
+        const s = book.sogur[view.si];
+        const lesid = new Set((merki && merki.lesid) || []);
+        if (endSeen) lesid.add(s.id);
+        remember({ saga: s.id, p: current(), t: Date.now(), buin: endSeen, lesid: Array.from(lesid) }, now);
+      }
+      let endObs = null;
+      function watchEnd(n) {
+        endSeen = false;
+        if (endObs) endObs.disconnect();
+        if (!('IntersectionObserver' in window)) return;
+        endObs = new IntersectionObserver((es) => {
+          const seen = es.some((e) => e.isIntersecting);
+          if (seen !== endSeen && view && view.type === 'saga') {
+            endSeen = seen;
+            if (seen) { view.tracking = true; save(true); }
+          }
+        });
+        endObs.observe(n);
+      }
+
+      // ---- Keep the screen on while reading -------------------------------------------------------------------------
+      let wake = null;
+      async function requestWake() {
+        try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) {}
+      }
+      function releaseWake() { if (wake) { wake.release().catch(() => {}); wake = null; } }
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') { save(false); flush(); return; }
+        if (view && view.type === 'saga') requestWake();
+        if (Date.now() - loadedAt > 100 * 60e3) refresh();
+      });
+
+      // ---- Routing ---------------------------------------------------------------------------------------------------
+      async function route() {
+        flush();
+        const m = /^#([a-z0-9-]+)(?:\/([a-z0-9-]+))?$/.exec(location.hash);
+        if (!m) { location.replace('/baekur'); return; }
+        try {
+          if (key !== m[1]) { app.replaceChildren(el('p', 'loading', 'Augnablik…')); if (!(await load(m[1]))) return; }
+          else if (Date.now() - loadedAt > 100 * 60e3) await refresh();
+        } catch (e) {
+          const p = el('p', 'villa', e.message + ' ');
+          const a = el('a', '', 'Aftur á hilluna'); a.href = '/baekur';
+          p.append(a); app.replaceChildren(p); return;
+        }
+        let id = m[2];
+        if (id === 'afram') {
+          const mi = merki ? storyIndex(merki.saga) : -1;
+          id = mi < 0 ? null : !merki.buin ? merki.saga : mi + 1 < book.sogur.length ? book.sogur[mi + 1].id : null;
+          history.replaceState(null, '', '#' + key + (id ? '/' + id : ''));
+        }
+        const si = id ? storyIndex(id) : -1;
+        if (si >= 0) showStory(si); else showHome();
+      }
+      addEventListener('hashchange', route);
+      route();
+    }
+    </script>
+  </body>
+</html>
