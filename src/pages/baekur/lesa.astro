@@ -31,8 +31,16 @@
       html { background: var(--sky1); scroll-padding-top: calc(var(--bar) + 16px); }
       body { margin: 0; min-height: 100vh; color: var(--ink); overflow-x: clip;
              font: 600 16px/1.5 'Nunito', system-ui, sans-serif;
-             background: radial-gradient(900px 500px at 50% -8%, rgba(255, 190, 90, .10), transparent 60%),
-                         linear-gradient(175deg, var(--sky1) 0%, var(--sky2) 100%) fixed; }
+             background:
+               radial-gradient(1.5px 1.5px at 12% 18%, rgba(255, 255, 255, .7) 50%, transparent 51%),
+               radial-gradient(1px 1px at 28% 72%, rgba(255, 255, 255, .6) 50%, transparent 51%),
+               radial-gradient(1.5px 1.5px at 78% 9%, rgba(255, 246, 200, .7) 50%, transparent 51%),
+               radial-gradient(1px 1px at 88% 58%, rgba(255, 255, 255, .6) 50%, transparent 51%),
+               radial-gradient(1.5px 1.5px at 6% 52%, rgba(255, 246, 200, .6) 50%, transparent 51%),
+               radial-gradient(1px 1px at 94% 84%, rgba(255, 255, 255, .5) 50%, transparent 51%),
+               radial-gradient(900px 500px at 50% -8%, rgba(255, 190, 90, .10), transparent 60%),
+               linear-gradient(175deg, var(--sky1) 0%, var(--sky2) 100%);
+             background-attachment: fixed; }
       a { color: inherit; }
       [hidden] { display: none !important; }
 
@@ -120,9 +128,59 @@
         .card img, .card .ph { width: 84px; height: 62px; }
         .card .go { width: 38px; height: 38px; }
       }
-      @media (min-width: 720px) {
+      @media (min-width: 720px) and (max-width: 979px) {
         .hero { margin: 24px 0 0; border-radius: 22px; }
-        .borði { left: -26px; }
+      }
+      @media (min-width: 720px) { .borði { left: -26px; } }
+
+      /* Computers and big tablets: the book becomes a picture contents page, the story gets big pictures. */
+      @media (min-width: 980px) {
+        :root { --fs: 22px; --bar: 64px; }
+        :root[data-letur="s"] { --fs: 19px; }
+        :root[data-letur="l"] { --fs: 26px; }
+        .bar { padding-left: max(18px, calc(50vw - 600px)); padding-right: max(18px, calc(50vw - 600px)); }
+        .bar .t { font-size: 1.05rem; color: var(--ink); }
+        body[data-view="heim"] .wrap { max-width: 1240px; padding-left: 40px; padding-right: 40px; }
+        body[data-view="saga"] .wrap { max-width: 760px; }
+
+        .hero { width: 100vw; margin: 0 0 0 calc(50% - 50vw); height: min(68vh, 640px); border-radius: 0; }
+        .hero .txt { text-align: left; padding: 200px max(40px, calc(50vw - 580px)) 46px;
+                     background: linear-gradient(180deg, rgba(13, 19, 48, 0), rgba(13, 19, 48, .72) 50%, var(--sky1)); }
+        .hero h1 { font-size: clamp(3.8rem, 6.4vw, 5.6rem); margin-bottom: 10px; }
+        .hero .undir { font-size: 1.6rem; }
+
+        .card { max-width: 760px; gap: 22px; padding: 16px; margin: 30px 0 56px; border-radius: 22px; }
+        .card img, .card .ph { width: 230px; height: 154px; border-radius: 14px; }
+        .card .k { font-size: 1rem; }
+        .card .n { font-size: 1.8rem; margin-top: 4px; }
+        .card .u { font-size: 1.02rem; margin-top: 4px; }
+        .card .go { width: 58px; height: 58px; margin-right: 8px; }
+        .card .go svg { width: 26px; height: 26px; }
+        .card:hover { background: rgba(255, 207, 74, .12); }
+
+        h2 { font-size: 2rem; margin-bottom: 20px; }
+        .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 34px 26px; }
+        .list .row { position: relative; flex-direction: column; align-items: stretch; gap: 12px; padding: 0; min-height: 0;
+                     border: 0; border-radius: 16px; }
+        .list .row:hover { background: none; }
+        .list .row img, .list .row .ph { width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 16px;
+                                         box-shadow: 0 16px 36px rgba(0, 0, 0, .45); transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+        .list .row:hover img, .list .row:focus-visible img { transform: translateY(-5px); }
+        .list .row .nr { position: absolute; top: 10px; left: 10px; width: auto; min-width: 32px; padding: 3px 10px;
+                         border-radius: 999px; text-align: center; color: var(--ink); background: rgba(13, 19, 48, .78); }
+        .list .row .tags { position: absolute; top: 10px; right: 10px; margin: 0; }
+        .list .row .n { font-size: 1.25rem; padding: 0 4px; }
+        .list .row .u { font-size: .95rem; padding: 0 4px; }
+        .chip { font-size: .82rem; padding: 4px 10px; }
+        .list .chip.lesin { color: #c7ecbd; background: rgba(13, 19, 48, .8); }
+        .heim { margin-top: 48px; }
+
+        .saga { padding-top: 64px; }
+        .saga h1 { font-size: 3.6rem; margin-bottom: 34px; }
+        .saga .undir { font-size: 1.5rem; margin: -26px 0 36px; }
+        .saga figure { margin: 2.2em calc((100% - min(1080px, 94vw)) / 2) 2.4em; }
+        .saga figure img { border-radius: 20px; }
+        .saga .card { max-width: none; }
       }
       @media (prefers-reduced-motion: reduce) { .borði, .borði-texti { animation: none; } }
     </style>
@@ -273,6 +331,7 @@
 
       function showHome() {
         view = { type: 'heim' };
+        document.body.dataset.view = 'heim';
         releaseWake();
         progwrap.hidden = true;
         bartitill.textContent = book.titill;
@@ -321,6 +380,7 @@
       function showStory(si) {
         const s = book.sogur[si];
         view = { type: 'saga', si, tracking: false };
+        document.body.dataset.view = 'saga';
         bartitill.textContent = s.titill;
         aftur.href = '#' + key; aftur.setAttribute('aria-label', 'Allar sögurnar');
         progwrap.hidden = false; prog.style.width = '0';
